@@ -342,7 +342,8 @@ function mlComputeRoundPresentation(PDO $pdo, array $rounds, int $currentUserId)
             $resolvedRound['song_saved'] = !empty($songDraft);
 
             if ($seasonIsActive && $index === $currentRoundIndex) {
-                $resolvedRound['can_manual_generate_playlist'] = mlCanManuallyGeneratePlaylist($resolvedRound, $playlistRecord, $now, $songSubmissionCount, $expectedPlayers, $playlistBuildMode);
+                $resolvedRound['can_manual_generate_playlist'] = !mlIsQaMode()
+                    && mlCanManuallyGeneratePlaylist($resolvedRound, $playlistRecord, $now, $songSubmissionCount, $expectedPlayers, $playlistBuildMode);
 
                 $allUsers = $allUsers ?? mlLoadAllUsers($pdo);
                 $progress = mlBuildRoundProgressUsers($pdo, $seasonRoundId, 'submission', $allUsers);

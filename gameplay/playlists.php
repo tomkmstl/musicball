@@ -2,6 +2,13 @@
 // gameplay/playlists.php
 // Spotify playlist, aggregate playlist, and playlist-generation helpers.
 
+function mlAssertSpotifyPlaylistWritesAllowed(): void {
+    // QA snapshots include copied Spotify credentials and may contain stale picks.
+    // Never let a QA page mutate the real connected Spotify account.
+    if (function_exists('mlIsQaMode') && mlIsQaMode()) {
+        throw new RuntimeException('Spotify playlist generation is disabled in QA mode. Use copied playlist data to test voting and results.');
+    }
+}
 function mlGetRoundPlaylistRecord(PDO $pdo, int $seasonRoundId, bool $refresh = false): array {
     static $cache = [];
 
@@ -234,6 +241,7 @@ function mlGetSconeGhettoPendingSongCount(PDO $pdo, int $afterRoundPlaylistId = 
 }
 function mlCreateOrSyncSconeGhettoPlaylist(PDO $pdo): array {
     require_once __DIR__ . '/../integrations/spotify/client.php';
+    mlAssertSpotifyPlaylistWritesAllowed();
 
     if (!mlTableExists($pdo, 'ML_AggregatePlaylists')) {
         throw new RuntimeException('The ML_AggregatePlaylists table does not exist yet.');
@@ -360,6 +368,7 @@ function mlFetchPlayerPlaylistSourceSongs(PDO $pdo, int $userId, int $afterRound
 }
 function mlCreateOrSyncPlayerSongsPlaylist(PDO $pdo, int $userId): array {
     require_once __DIR__ . '/../integrations/spotify/client.php';
+    mlAssertSpotifyPlaylistWritesAllowed();
 
     if ($userId <= 0) {
         throw new RuntimeException('A valid player is required for this playlist.');
@@ -535,6 +544,7 @@ function mlSaveRoundPlaylistItems(PDO $pdo, int $roundPlaylistId, int $seasonRou
 function mlGeneratePlaylistForRound(PDO $pdo, array $round, bool $force = false): array {
     require_once __DIR__ . '/../integrations/spotify/client.php';
     require_once __DIR__ . '/../integrations/discord/discord.php';
+    mlAssertSpotifyPlaylistWritesAllowed();
 
     $seasonRoundId = (int)$round['SeasonRoundID'];
     $roundSeasonId = (int)($round['SeasonID'] ?? 0);
@@ -630,6 +640,10 @@ function mlNotifySongPhaseClosedBestEffort(PDO $pdo, array $round): void {
     }
 }
 function mlMaybeAutoGeneratePlaylists(PDO $pdo, array $presentedRounds, int $currentUserId = 0): bool {
+    if (function_exists('mlIsQaMode') && mlIsQaMode()) {
+        return false;
+    }
+
     if (!mlIsAdminUserId($pdo, $currentUserId)) {
         return false;
     }
