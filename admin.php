@@ -5,6 +5,7 @@ require_once __DIR__ . '/season-builder/sb_season_builder.php';
 require_once __DIR__ . '/gameplay/bootstrap.php';
 require_once __DIR__ . '/integrations/spotify/client.php';
 require_once __DIR__ . '/integrations/discord/discord.php';
+require_once __DIR__ . '/integrations/push/push.php';
 
 $currentUserId = isset($_SESSION['UserID']) ? (int)$_SESSION['UserID'] : 0;
 if (!mlIsAdminUserId($pdo, $currentUserId)) {
@@ -336,6 +337,11 @@ $nextSeasonDefaultName = 's' . $nextSeasonId;
 
 if (empty($_SESSION['ml_push_csrf']) || !is_string($_SESSION['ml_push_csrf'])) {
     $_SESSION['ml_push_csrf'] = bin2hex(random_bytes(24));
+}
+$pushDataMode = mlPushGetDataMode($pdo);
+$pushBroadcastReady = mlPushServerReady($pdo);
+if ($pushBroadcastReady && empty($_SESSION['ml_push_broadcast_csrf'][$pushDataMode])) {
+    $_SESSION['ml_push_broadcast_csrf'][$pushDataMode] = bin2hex(random_bytes(24));
 }
 ?>
 <!DOCTYPE html>
@@ -846,6 +852,33 @@ $adminDbName = ($adminEnvName === 'dev') ? 'musicball_future' : (($adminEnvName 
                         </thead>
                         <tbody></tbody>
                     </table>
+                </section>
+
+                <section class="admin-panel" aria-labelledby="push-broadcast-heading">
+                    <h2 id="push-broadcast-heading">Send a push notification</h2>
+                    <?php if ($pushBroadcastReady): ?>
+                        <p class="note"><?= $pushDataMode === 'qa'
+                            ? 'Sends to all subscribed QA devices. Tapping the notification opens the Season page in QA.'
+                            : 'Sends to everyone in the league with push turned on. Tapping the notification opens the Season page.' ?></p>
+                        <form method="post" action="<?= htmlspecialchars(mlUrl('integrations/push/broadcast.php')) ?>"
+                            class="admin-form-stack"
+                            onsubmit="if (!confirm('Send this push notification to all subscribed <?= $pushDataMode === 'qa' ? 'QA' : 'league' ?> devices now?')) return false; this.querySelector('button[type=submit]').disabled = true;">
+                            <input type="hidden" name="broadcast_csrf" value="<?= htmlspecialchars($_SESSION['ml_push_broadcast_csrf'][$pushDataMode]) ?>">
+                            <div>
+                                <label class="admin-label" for="push-broadcast-title">Title</label>
+                                <input class="admin-input" type="text" id="push-broadcast-title" name="title" maxlength="80" required>
+                            </div>
+                            <div>
+                                <label class="admin-label" for="push-broadcast-body">Message</label>
+                                <textarea class="admin-input" id="push-broadcast-body" name="body" rows="3" maxlength="240" required></textarea>
+                            </div>
+                            <div class="admin-section-actions">
+                                <button type="submit" class="button-primary"><?= $pushDataMode === 'qa' ? 'Send QA notification' : 'Send notification' ?></button>
+                            </div>
+                        </form>
+                    <?php else: ?>
+                        <p class="note">Push sending is unavailable in this data mode.</p>
+                    <?php endif; ?>
                 </section>
 
                 <section class="admin-panel">

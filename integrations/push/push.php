@@ -381,6 +381,12 @@ function mlPushLoadActiveAdminSubscriptions(PDO $pdo): array
         return [];
     }
 
+    return mlPushLoadActiveSubscriptions($pdo, true);
+}
+
+function mlPushLoadActiveSubscriptions(PDO $pdo, bool $adminsOnly = false): array
+{
+    $adminFilter = $adminsOnly ? 'AND u.IsAdmin = 1' : '';
     $stmt = $pdo->query(
         "SELECT ps.PushSubscriptionID,
                 ps.UserID,
@@ -391,7 +397,7 @@ function mlPushLoadActiveAdminSubscriptions(PDO $pdo): array
          FROM ML_PushSubscriptions ps
          INNER JOIN ML_Users u ON u.UserID = ps.UserID
          WHERE ps.DisabledAt IS NULL
-           AND u.IsAdmin = 1
+           {$adminFilter}
          ORDER BY ps.UserID ASC, ps.PushSubscriptionID ASC"
     );
 
