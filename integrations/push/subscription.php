@@ -73,6 +73,7 @@ $action = strtolower(trim((string)($request['action'] ?? '')));
 $userId = (int)$currentUser['UserID'];
 $requestScope = strtolower(trim((string)($request['scope'] ?? '')));
 $isAdminTestRequest = $requestScope === 'admin_test' && in_array($action, ['status', 'test'], true);
+$isSubscriberListRequest = $action === 'list_subscribers';
 
 if ($requestScope === 'admin_test' && !$isAdminTestRequest) {
     mlPushApiRespond(400, ['ok' => false, 'error' => 'Invalid admin test request.']);
@@ -85,15 +86,27 @@ if ($action === 'test' && !$isAdminTestRequest) {
 // live or QA push data. Rewound gameplay snapshots do not include these tables.
 $pushPdo = $pdo;
 
-if ($isAdminTestRequest && !mlIsAdminUserId($pdo, $userId)) {
+if (($isAdminTestRequest || $isSubscriberListRequest) && !mlIsAdminUserId($pdo, $userId)) {
     mlPushApiRespond(403, ['ok' => false, 'error' => 'Administrator access is required.']);
 }
 
 if (!$isAdminTestRequest && !mlPushTableExists($pushPdo, 'ML_PushSubscriptions')) {
-    mlPushApiRespond(503, ['ok' => false, 'error' => 'Deadline reminder storage is not available yet.']);
+    mlPushApiRespond(503, [
+        'ok' => false,
+        'error' => $isSubscriberListRequest
+            ? 'Push subscription storage is not available yet.'
+            : 'Deadline reminder storage is not available yet.',
+    ]);
 }
 
 try {
+    if ($isSubscriberListRequest) {
+        mlPushApiRespond(200, [
+            'ok' => true,
+            'subscribers' => mlPushLoadActiveSubscriberCounts($pushPdo),
+        ]);
+    }
+
     if ($action === 'status') {
         if ($isAdminTestRequest) {
             $adminTest = mlPushLoadAdminTestTargets($pdo);

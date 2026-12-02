@@ -3956,6 +3956,15 @@ body.ml-pull-refreshing .wrapper {
     display: block;
 }
 
+.admin-push-subscribers-table td:first-child {
+    width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.admin-push-subscribers-table th:last-child {
+    white-space: nowrap;
+}
+
 .admin-discord-compact-list {
     display: grid;
     gap: 10px;
