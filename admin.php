@@ -333,6 +333,10 @@ unset($seasonRow);
 $nextSeasonIdStmt = $pdo->query('SELECT COALESCE(MAX(SeasonID), 0) + 1 FROM ML_Seasons');
 $nextSeasonId = (int)$nextSeasonIdStmt->fetchColumn();
 $nextSeasonDefaultName = 's' . $nextSeasonId;
+
+if (empty($_SESSION['ml_push_csrf']) || !is_string($_SESSION['ml_push_csrf'])) {
+    $_SESSION['ml_push_csrf'] = bin2hex(random_bytes(24));
+}
 ?>
 <!DOCTYPE html>
 <html>
@@ -827,7 +831,24 @@ $adminDbName = ($adminEnvName === 'dev') ? 'musicball_future' : (($adminEnvName 
                 </section>
                 </div>
 
-                <section class="admin-panel admin-admin-view" data-admin-view="notification-status">
+                <div class="admin-admin-view admin-admin-view-stack" data-admin-view="notification-status">
+                <section class="admin-panel" aria-labelledby="push-subscribers-heading" data-push-subscriber-list
+                    data-endpoint="<?= htmlspecialchars(mlUrl('integrations/push/subscription.php')) ?>"
+                    data-csrf-token="<?= htmlspecialchars($_SESSION['ml_push_csrf']) ?>">
+                    <h2 id="push-subscribers-heading">Push subscribers</h2>
+                    <p class="note" data-push-subscriber-status role="status"></p>
+                    <table class="standings-table admin-push-subscribers-table" aria-labelledby="push-subscribers-heading" hidden>
+                        <thead>
+                            <tr>
+                                <th scope="col">User</th>
+                                <th scope="col">Active devices</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </section>
+
+                <section class="admin-panel">
                     <div class="home-shell-kicker">Discord</div>
                     <h2>Discord notification status</h2>
 
@@ -880,6 +901,7 @@ $adminDbName = ($adminEnvName === 'dev') ? 'musicball_future' : (($adminEnvName 
                         </div>
                     <?php endif; ?>
                 </section>
+                </div>
 
             </div>
         </div>
@@ -1002,6 +1024,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var navButtons = document.querySelectorAll('[data-admin-nav]');
     var viewPanels = document.querySelectorAll('[data-admin-view]');
     var mobileNavSelect = document.querySelector('[data-admin-mobile-select]');
+    var subscriberList = document.querySelector('[data-push-subscriber-list]');
+    var subscriberListRequested = false;
     var legacyViewMap = {
         'round-voting-settings': 'gameplay',
         'playlist-timing': 'gameplay',
@@ -1011,6 +1035,56 @@ document.addEventListener('DOMContentLoaded', function () {
         'discord-webhook-notifications': 'integrations',
         'discord-notification-status': 'notification-status'
     };
+
+    async function loadPushSubscribers() {
+        if (!subscriberList || subscriberListRequested) {
+            return;
+        }
+
+        // The service worker caches GET navigations. Load subscriber names via POST.
+        subscriberListRequested = true;
+        var status = subscriberList.querySelector('[data-push-subscriber-status]');
+        var table = subscriberList.querySelector('table');
+        status.textContent = 'Loading push subscribers…';
+
+        try {
+            var response = await fetch(subscriberList.dataset.endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-ML-Push-CSRF': subscriberList.dataset.csrfToken
+                },
+                body: JSON.stringify({ action: 'list_subscribers' })
+            });
+
+            if (response.status === 503) {
+                status.textContent = 'Push subscription storage is not available yet.';
+                subscriberListRequested = false;
+                return;
+            }
+            if (!response.ok || response.redirected) {
+                throw new Error('Could not load push subscribers');
+            }
+
+            var data = await response.json();
+            var subscribers = data.subscribers;
+            if (!subscribers.length) {
+                status.textContent = 'No users have active push subscriptions.';
+                return;
+            }
+
+            subscribers.forEach(function (subscriber) {
+                var row = table.tBodies[0].insertRow();
+                row.insertCell().textContent = subscriber.UserName;
+                row.insertCell().textContent = subscriber.ActiveDeviceCount;
+            });
+            status.textContent = subscribers.length + (subscribers.length === 1 ? ' subscribed user' : ' subscribed users');
+            table.hidden = false;
+        } catch (error) {
+            status.textContent = 'Push subscribers could not be loaded.';
+            subscriberListRequested = false;
+        }
+    }
 
     function activateAdminView(viewName) {
         if (!viewName) {
@@ -1042,6 +1116,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (mobileNavSelect && mobileNavSelect.value !== viewName) {
             mobileNavSelect.value = viewName;
+        }
+
+        if (viewName === 'notification-status') {
+            loadPushSubscribers();
         }
 
         try {

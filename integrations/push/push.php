@@ -361,6 +361,20 @@ function mlPushLoadActiveSubscription(PDO $pdo, int $userId, string $endpoint): 
     return $row ?: null;
 }
 
+function mlPushLoadActiveSubscriberCounts(PDO $pdo): array
+{
+    $stmt = $pdo->query(
+        "SELECT u.UserName, COUNT(*) AS ActiveDeviceCount
+         FROM ML_PushSubscriptions ps
+         INNER JOIN ML_Users u ON u.UserID = ps.UserID
+         WHERE ps.DisabledAt IS NULL
+         GROUP BY u.UserID, u.UserName
+         ORDER BY u.UserName ASC, u.UserID ASC"
+    );
+
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
 function mlPushLoadActiveAdminSubscriptions(PDO $pdo): array
 {
     if (!mlUsersHasIsAdminColumn($pdo) || !mlPushTableExists($pdo, 'ML_PushSubscriptions')) {
